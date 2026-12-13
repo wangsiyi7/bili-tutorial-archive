@@ -155,6 +155,7 @@ class SpaceScraper:
     ) -> tuple[CreatorProfile, list[VideoItem]]:
         page = session.new_page()
         captured_videos: list[VideoItem] = []
+        bvid_to_series: dict[str, str] = {}
         creator_info: dict[str, Any] = {"name": f"UP_{mid}", "sign": "", "avatar": "", "total": 0}
 
         def handle_response(resp: Response) -> None:
@@ -173,6 +174,19 @@ class SpaceScraper:
                         creator_info["total"] = total
                 except Exception:
                     pass
+            elif "seasons_series" in url:
+                try:
+                    data = resp.json()
+                    items_lists = (data.get("data") or {}).get("items_lists") or {}
+                    for group_key in ("seasons_list", "series_list"):
+                        for col in items_lists.get(group_key) or []:
+                            col_name = str((col.get("meta") or {}).get("name") or "").strip()
+                            for arc in col.get("archives") or []:
+                                bvid = str(arc.get("bvid") or "").strip()
+                                if bvid and col_name:
+                                    bvid_to_series[bvid] = col_name
+                except Exception:
+                    pass
             elif "x/space/wbi/acc/info" in url or "x/space/acc/info" in url:
                 try:
                     data = resp.json()
@@ -189,9 +203,10 @@ class SpaceScraper:
         page.on("response", handle_response)
 
         try:
-            page.goto(video_tab_url, wait_until="domcontentloaded")
-            # Wait for video list or network responses to settle
-            page.wait_for_timeout(2500)
+            # Visit main space homepage first so Bilibili initializes cookies/WBI state and loads collections
+            space_home_url = f"https://space.bilibili.com/{mid}"
+            page.goto(space_home_url, wait_until="domcontentloaded")
+            page.wait_for_timeout(3000)
 
             # Supplement creator profile from DOM if acc/info wasn't intercepted
             dom_profile = self._extract_dom_profile(page, mid)
@@ -199,6 +214,21 @@ class SpaceScraper:
                 creator_info["name"] = dom_profile["name"]
             if not creator_info["sign"] and dom_profile.get("sign"):
                 creator_info["sign"] = dom_profile["sign"]
+
+            # Navigate into 投稿 tab via click (falls back to direct URL if tab not found)
+            tab_clicked = False
+            for tab_selector in ("a:has-text('投稿')", ".nav-tab__item:has-text('投稿')"):
+                tab = page.locator(tab_selector).first
+                try:
+                    if tab.is_visible(timeout=1500):
+                        tab.click()
+                        tab_clicked = True
+                        break
+                except Exception:
+                    continue
+            if not tab_clicked:
+                page.goto(video_tab_url, wait_until="domcontentloaded")
+            page.wait_for_timeout(3500)
 
             # Paginate across video pages
             for page_idx in range(1, options.max_pages + 1):
@@ -225,17 +255,19 @@ class SpaceScraper:
                 page.wait_for_timeout(1500)
 
             filtered = filter_videos(captured_videos, options)
-            # Backfill owner_name on items if discovered later
+            # Backfill owner_name, owner_mid, and discovered collection/series names
             for item in filtered:
                 if not item.owner_name or item.owner_name == f"UP_{mid}":
                     item.owner_name = creator_info["name"]
                 if not item.owner_mid:
                     item.owner_mid = mid
+                if not item.series and item.bvid in bvid_to_series:
+                    item.series = bvid_to_series[item.bvid]
 
             profile = CreatorProfile(
                 mid=mid,
                 name=creator_info["name"],
-                space_url=f"https://space.bilibili.com/{mid}",
+                space_url=space_home_url,
                 sign=creator_info["sign"],
                 avatar_url=creator_info["avatar"],
                 total_videos=max(creator_info["total"], len(filtered)),
