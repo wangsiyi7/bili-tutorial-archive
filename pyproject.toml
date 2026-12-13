@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bili-archiver"
+version = "0.1.0"
+description = "Standalone headless browser plugin for batch exporting, archiving, and organizing Bilibili tutorial content."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "playwright>=1.45.0",
+    "yt-dlp>=2024.8.0",
+    "rich>=13.7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+bili-archive = "bili_archiver.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

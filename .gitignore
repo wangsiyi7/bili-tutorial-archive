@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# Local media downloads (excluded to stay within GitHub 100MB file / repo size limits)
+archives/*/media/*
+!archives/*/media/.gitkeep
+downloads/
+*.mp4
+*.mkv
+*.flv
+*.webm
+*.m4s
+*.m4a
+*.mp3
+*.wav
+*.aac
+*.part
+*.ytdl
+
+# Sensitive session cookies & browser profiles
+cookies/
+*cookies*.txt
+*cookies*.json
+.browser_profile/
+.env
+.env.local
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
